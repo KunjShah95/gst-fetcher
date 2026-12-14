@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -77,17 +77,15 @@
       <button id="returnsBtn" class="secondary" type="button">Filing history (returns)</button>
       <button id="complianceBtn" class="secondary" type="button">Compliance summary</button>
       <button id="copyBtn" class="secondary" type="button">Copy summary</button>
-      <button id="jsonBtn" class="secondary" type="button">Download JSON</button>
+      <button id="pdfBtn" type="button">Download PDF</button>
     </div>
-    <div class="hint">Returns/compliance are separate provider calls (1 credit each on a live key; free in demo/sandbox). A cancelled or not-found GSTIN is not charged.</div>
+    <div class="hint">Returns/compliance are separate provider calls (1 credit each on a live key; free in demo/sandbox). A cancelled or not-found GSTIN is not charged. Download PDF uses the result already fetched - no extra credit.</div>
     <div class="meta" id="meta"></div>
-    <h3>Raw provider JSON</h3>
-    <pre id="raw"></pre>
   </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let last=null, lastGstin="";
+let last=null, lastGstin="", lastFiling=null;
 const STATES={"01":"Jammu & Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","27":"Maharashtra","29":"Karnataka","30":"Goa","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function showMsg(text,ok){const m=$("msg");m.className="msg "+(ok?"ok":"err");m.textContent=text;m.style.display="block"}
@@ -152,8 +150,7 @@ function render(j){
     const a=d.address_details;
     addr=`<h3>Structured address (principal place)</h3><dl class="grid">${[row("Building",""+((a.building_number||"")+" "+(a.building_name||"")).trim()),row("Floor",a.floor),row("Street",a.street),row("Locality",a.locality),row("District",a.district),row("City",a.city),row("State",a.state),row("Landmark",a.landmark),row("Pincode",a.pincode)].join("")}</dl>`;
   }
-  $("addrBox").innerHTML=addr; $("filingBox").innerHTML="";
-  $("raw").textContent=JSON.stringify(p,null,2);
+  $("addrBox").innerHTML=addr; $("filingBox").innerHTML=""; lastFiling=null;
   $("meta").textContent=(j.demo_mode?"DEMO (sample)":"Live")+(p.credits_remaining!=null?(" · Credits remaining: "+p.credits_remaining):"")+(p.response_ms!=null?(" · Provider response: "+p.response_ms+" ms"):"")+(p.test?" · Sandbox/test record":"");
 }
 // filing history / compliance
@@ -166,7 +163,7 @@ async function extra(kind){
     const data=(j.provider&&j.provider.data)||{};
     const items=data.returns||data.compliance||data||[];
     $("filingBox").innerHTML="<h3>"+(kind==="returns"?"Return filing history":"Compliance summary")+" — FY "+esc(fy)+"</h3><pre>"+esc(JSON.stringify(items,null,2))+"</pre>";
-    $("raw").textContent=JSON.stringify(j.provider,null,2);
+    lastFiling={kind:kind, fy:fy, items:items};
     showMsg("Loaded "+kind+".",true);
   }catch(e){ showMsg(e.message+((e.body&&e.body.fix)?" "+e.body.fix:""),false); }
 }
@@ -181,10 +178,19 @@ $("copyBtn").onclick=async()=>{
   const txt=`GSTIN: ${d.gstin||lastGstin}\nLegal name: ${d.legal_name||""}\nTrade name: ${d.trade_name||""}\nStatus: ${d.status||""}\nTaxpayer type: ${d.taxpayer_type||""}\nRegistration date: ${d.registration_date||""}\nAddress: ${d.address||""} ${d.pincode||""}`;
   await navigator.clipboard.writeText(txt); showMsg("Summary copied to clipboard.",true);
 };
-$("jsonBtn").onclick=()=>{
-  if(!last) return;
-  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:"application/json"}));
-  a.download="gst-"+lastGstin+".json"; a.click();
+$("pdfBtn").onclick=async()=>{
+  if(!last){showMsg("Fetch a GSTIN first, then download its PDF.",false);return}
+  $("pdfBtn").disabled=true;
+  try{
+    const payload={gstin:lastGstin, demo_mode:!!last.demo_mode, validation:last.validation, provider:last.provider, filing:lastFiling};
+    const r=await fetch("/api/gst/pdf",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(!r.ok){const e=await r.json().catch(()=>({})); throw new Error(e.error||e.message||("PDF failed: HTTP "+r.status))}
+    const blob=await r.blob();
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download="gst-"+lastGstin+".pdf"; a.click(); URL.revokeObjectURL(a.href);
+    showMsg("PDF downloaded (generated from the fetched result - no extra credit used).",true);
+  }catch(e){ showMsg(e.message,false); }
+  finally{ $("pdfBtn").disabled=false; }
 };
 (async()=>{
   renderHistory();

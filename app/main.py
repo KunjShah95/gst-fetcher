@@ -1,4 +1,4 @@
-﻿"""GST Fetcher - web app backed by gstinapi.in.
+"""GST Fetcher - web app backed by gstinapi.in.
 
 GET https://gstinapi.in/v1/gstin/{gstin}  (header: x-api-key: gak_...)
 Docs: https://www.gstinapi.in/docs  |  Sandbox GSTIN: 00AAAAA0000A1ZT (free)
@@ -15,10 +15,11 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from validation import SANDBOX_GSTIN, validate
+from pdf_report import build_pdf
+from validation import SANDBOX_GSTIN, normalize, validate
 
 BASE = Path(__file__).resolve().parent.parent
 load_dotenv(BASE / ".env")
@@ -166,6 +167,26 @@ async def compliance(gstin: str, fy: str = Query("2025-26", pattern=r"^\d{4}-\d{
         return demo_result(g, "compliance")
     resp = await provider_get(f"/v1/gstin/{g}/compliance", params={"fy": fy})
     return provider_result(resp, g, "compliance")
+
+
+@app.post("/api/gst/pdf")
+async def download_pdf(request: Request):
+    """Build a PDF from a lookup result already fetched by the browser.
+
+    No provider call is made here, so downloading never spends a credit.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(422, "Expected JSON body with the fetched GSTIN result.")
+    gstin = normalize(str(payload.get("gstin") or ""))
+    data = ((payload.get("provider") or {}).get("data") or {})
+    if not gstin or not data:
+        raise HTTPException(422, "No GSTIN result to include in the PDF. Fetch details first.")
+    pdf_bytes = build_pdf(payload)
+    filename = f"gst-{gstin}.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @app.get("/api/stats")
