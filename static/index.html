@@ -1,0 +1,200 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GST Fetcher — GSTIN company details</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--ok:#15803d;--bad:#b91c1c;--warn:#b45309}
+  *{box-sizing:border-box} body{margin:0;font:16px/1.5 system-ui,Segoe UI,Arial;background:var(--bg);color:var(--ink)}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:18px 20px}
+  .wrap{max-width:920px;margin:0 auto;padding:0 16px}
+  h1{margin:0;font-size:22px} .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  .banner{display:none;margin:14px auto 0;padding:10px 14px;border-radius:8px;font-size:14px}
+  .banner.demo{display:block;background:#fef3c7;border:1px solid #f59e0b;color:#92400e}
+  .banner.live{display:block;background:#dcfce7;border:1px solid #22c55e;color:#14532d}
+  main{padding:22px 0 60px}
+  .search{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  label{font-weight:600;font-size:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+  input[type=text]{flex:1;min-width:280px;padding:12px 14px;font-size:18px;letter-spacing:1px;text-transform:uppercase;border:1px solid var(--line);border-radius:8px}
+  button{padding:12px 20px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait} button.secondary{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+  .hint{color:var(--muted);font-size:13px;margin-top:8px}
+  .msg{margin-top:12px;padding:12px 14px;border-radius:8px;display:none}
+  .msg.err{display:block;background:#fee2e2;border:1px solid #f87171;color:#7f1d1d}
+  .msg.ok{display:block;background:#dcfce7;border:1px solid #4ade80;color:#14532d}
+  .decoded{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{background:#eef2ff;border:1px solid #c7d2fe;border-radius:999px;padding:3px 10px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;display:none}
+  .card.show{display:block}
+  .status{display:inline-block;padding:3px 12px;border-radius:999px;font-weight:700;font-size:13px}
+  .status.Active{background:#dcfce7;color:var(--ok)} .status.Cancelled,.status.Inactive,.status.Suspended{background:#fee2e2;color:var(--bad)}
+  .grid{display:grid;grid-template-columns:220px 1fr;gap:8px 16px;margin-top:12px}
+  .grid dt{color:var(--muted);font-size:14px} .grid dd{margin:0;font-weight:500;word-break:break-word}
+  h2{margin:0 0 2px;font-size:20px} h3{margin:18px 0 6px;font-size:16px}
+  code,pre{font-family:ui-monospace,Consolas,monospace} pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow:auto;font-size:13px}
+  table{border-collapse:collapse;width:100%} td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;font-size:14px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+  .fy{padding:9px;border:1px solid var(--line);border-radius:8px}
+  .history{margin-top:12px;font-size:14px} .history a{color:var(--accent);cursor:pointer;margin-right:12px}
+  .meta{color:var(--muted);font-size:13px;margin-top:10px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>GST Fetcher</h1>
+  <div class="sub">Enter a GST number (GSTIN) — get the company&rsquo;s legal/trade name, status, address and registration profile, live from the GST network via gstinapi.in.</div>
+  <div id="modeBanner" class="banner"></div>
+</div></header>
+<main class="wrap">
+  <section class="search">
+    <label for="gstin">GSTIN</label>
+    <div class="row">
+      <input id="gstin" type="text" maxlength="15" placeholder="e.g. 33AAACC1206D1ZN" autocomplete="off" spellcheck="false">
+      <button id="go">Fetch details</button>
+      <button id="sample" class="secondary" type="button">Try sandbox GSTIN</button>
+    </div>
+    <div class="hint">15 characters: 2-digit state + 10-char PAN + entity code + Z + check digit. Format &amp; check-digit are validated offline first, so typos never spend credit. Sandbox GSTIN <code>00AAAAA0000A1ZT</code> is free.</div>
+    <div id="decoded" class="decoded"></div>
+    <div id="msg" class="msg"></div>
+    <div class="history" id="history"></div>
+  </section>
+
+  <section id="result" class="card">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <h2 id="legalName">—</h2><span id="statusBadge" class="status"></span>
+    </div>
+    <div id="tradeName" style="color:var(--muted)"></div>
+    <dl class="grid" id="fields"></dl>
+    <div id="profileBox"></div>
+    <div id="addrBox"></div>
+    <div id="filingBox"></div>
+    <div class="actions">
+      <label for="fy" style="font-weight:500">Financial year</label>
+      <input id="fy" class="fy" value="2025-26" size="7">
+      <button id="returnsBtn" class="secondary" type="button">Filing history (returns)</button>
+      <button id="complianceBtn" class="secondary" type="button">Compliance summary</button>
+      <button id="copyBtn" class="secondary" type="button">Copy summary</button>
+      <button id="jsonBtn" class="secondary" type="button">Download JSON</button>
+    </div>
+    <div class="hint">Returns/compliance are separate provider calls (1 credit each on a live key; free in demo/sandbox). A cancelled or not-found GSTIN is not charged.</div>
+    <div class="meta" id="meta"></div>
+    <h3>Raw provider JSON</h3>
+    <pre id="raw"></pre>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let last=null, lastGstin="";
+const STATES={"01":"Jammu & Kashmir","02":"Himachal Pradesh","03":"Punjab","04":"Chandigarh","05":"Uttarakhand","06":"Haryana","07":"Delhi","08":"Rajasthan","09":"Uttar Pradesh","10":"Bihar","11":"Sikkim","12":"Arunachal Pradesh","13":"Nagaland","14":"Manipur","15":"Mizoram","16":"Tripura","17":"Meghalaya","18":"Assam","19":"West Bengal","20":"Jharkhand","21":"Odisha","22":"Chhattisgarh","23":"Madhya Pradesh","24":"Gujarat","27":"Maharashtra","29":"Karnataka","30":"Goa","32":"Kerala","33":"Tamil Nadu","34":"Puducherry","36":"Telangana","37":"Andhra Pradesh","38":"Ladakh"};
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function showMsg(text,ok){const m=$("msg");m.className="msg "+(ok?"ok":"err");m.textContent=text;m.style.display="block"}
+async function api(url){
+  const r=await fetch(url); const j=await r.json().catch(()=>({error:"Non-JSON response"}));
+  if(!r.ok||j.ok===false){ const e=new Error(j.error||j.message||("HTTP "+r.status)); e.body=j; throw e; }
+  return j;
+}
+function decodeChips(g){
+  g=(g||"").toUpperCase(); const box=$("decoded"); box.innerHTML="";
+  if(g.length!==15) return;
+  const d={State:(STATES[g.slice(0,2)]||g.slice(0,2)),PAN:g.slice(2,12),"Entity":g.slice(12,14),"Check digit":g.slice(14)};
+  Object.entries(d).forEach(([k,v])=>{const s=document.createElement("span");s.className="chip";s.textContent=k+": "+v;box.appendChild(s)});
+}
+function row(k,v){return v==null||v===""?"":`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`}
+function saveHistory(g,name){
+  let h=JSON.parse(localStorage.getItem("gstHistory")||"[]");
+  h=[{gstin:g,name:name||""},...h.filter(x=>x.gstin!==g)].slice(0,8);
+  localStorage.setItem("gstHistory",JSON.stringify(h)); renderHistory();
+}
+function renderHistory(){
+  const h=JSON.parse(localStorage.getItem("gstHistory")||"[]"); const el=$("history");
+  el.innerHTML=h.length?"Recent: ":"";
+  h.forEach(x=>{const a=document.createElement("a");a.textContent=x.gstin+(x.name?" ("+x.name+")":"");a.onclick=()=>{$("gstin").value=x.gstin;search()};el.appendChild(a)});
+}
+async function search(){
+  const g=$("gstin").value.trim().toUpperCase(); lastGstin=g; decodeChips(g);
+  $("go").disabled=true; $("msg").style.display="none";
+  try{
+    const j=await api("/api/gst/"+encodeURIComponent(g)+"?profile=true");
+    last=j; render(j); showMsg(j.demo_mode?"Demo mode — sample data, not a real lookup. Add your key to .env for live results.":"Live lookup successful.",true);
+    const d=j.provider&&j.provider.data; if(d) saveHistory(g,d.legal_name);
+  }catch(e){
+    const v=e.body&&e.body.validation;
+    showMsg((v&&v.errors?v.errors.join(" "):"")+" "+e.message+((e.body&&e.body.fix)?" "+e.body.fix:""),false);
+    $("result").classList.remove("show");
+  }finally{$("go").disabled=false}
+}
+function render(j){
+  const p=j.provider||{}, d=p.data||{};
+  $("result").classList.add("show");
+  $("legalName").textContent=d.legal_name||"—";
+  const st=$("statusBadge"); st.textContent=d.status||""; st.className="status "+(d.status||"");
+  $("tradeName").textContent=d.trade_name&&d.trade_name!==d.legal_name?("Trade name: "+d.trade_name):"";
+  const v=j.validation&&j.validation.decoded;
+  $("fields").innerHTML=[
+    row("GSTIN",d.gstin||j.gstin), row("Legal name",d.legal_name), row("Trade name",d.trade_name),
+    row("Status",d.status), row("Taxpayer type",d.taxpayer_type), row("Registration date",d.registration_date),
+    row("Cancellation date",d.cancellation_date), row("PAN",v?v.pan:"").replace("PAN","PAN (decoded)"),
+    row("State", (d.state_code?d.state_code+" — ":"")+(v?v.state_name:"")),
+    row("E-way bill block status",d.block_status), row("Address",d.address), row("Pincode",d.pincode),
+  ].join("");
+  let prof="";
+  const keys=[["Constitution","business_constitution"],["Nature of business","nature_of_business"],["E-invoice enabled","einvoice_status"],["State jurisdiction","state_jurisdiction"],["Centre jurisdiction","centre_jurisdiction"],["Last updated (GSTN)","last_updated"]];
+  const rows=keys.map(([k,key])=>row(k,d[key])).join("");
+  if(rows) prof=`<h3>Registration profile <span style="color:var(--muted);font-weight:400;font-size:13px">(included free with lookup)</span></h3><dl class="grid">${rows}</dl>`;
+  if(Array.isArray(d.additional_addresses)&&d.additional_addresses.length)
+    prof+=`<h3>Additional places of business (${d.additional_addresses.length})</h3><pre>${esc(JSON.stringify(d.additional_addresses,null,2))}</pre>`;
+  $("profileBox").innerHTML=prof;
+  let addr="";
+  if(d.address_details){
+    const a=d.address_details;
+    addr=`<h3>Structured address (principal place)</h3><dl class="grid">${[row("Building",""+((a.building_number||"")+" "+(a.building_name||"")).trim()),row("Floor",a.floor),row("Street",a.street),row("Locality",a.locality),row("District",a.district),row("City",a.city),row("State",a.state),row("Landmark",a.landmark),row("Pincode",a.pincode)].join("")}</dl>`;
+  }
+  $("addrBox").innerHTML=addr; $("filingBox").innerHTML="";
+  $("raw").textContent=JSON.stringify(p,null,2);
+  $("meta").textContent=(j.demo_mode?"DEMO (sample)":"Live")+(p.credits_remaining!=null?(" · Credits remaining: "+p.credits_remaining):"")+(p.response_ms!=null?(" · Provider response: "+p.response_ms+" ms"):"")+(p.test?" · Sandbox/test record":"");
+}
+// filing history / compliance
+async function extra(kind){
+  if(!lastGstin) return;
+  const fy=$("fy").value.trim();
+  try{
+    showMsg("Fetching "+kind+" for FY "+fy+" ...",true);
+    const j=await api("/api/gst/"+encodeURIComponent(lastGstin)+"/"+kind+"?fy="+encodeURIComponent(fy));
+    const data=(j.provider&&j.provider.data)||{};
+    const items=data.returns||data.compliance||data||[];
+    $("filingBox").innerHTML="<h3>"+(kind==="returns"?"Return filing history":"Compliance summary")+" — FY "+esc(fy)+"</h3><pre>"+esc(JSON.stringify(items,null,2))+"</pre>";
+    $("raw").textContent=JSON.stringify(j.provider,null,2);
+    showMsg("Loaded "+kind+".",true);
+  }catch(e){ showMsg(e.message+((e.body&&e.body.fix)?" "+e.body.fix:""),false); }
+}
+$("go").onclick=search;
+$("gstin").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
+$("gstin").addEventListener("input",e=>decodeChips(e.target.value));
+$("sample").onclick=()=>{$("gstin").value="00AAAAA0000A1ZT";decodeChips("00AAAAA0000A1ZT");search()};
+$("returnsBtn").onclick=()=>extra("returns");
+$("complianceBtn").onclick=()=>extra("compliance");
+$("copyBtn").onclick=async()=>{
+  if(!last) return; const d=last.provider.data||{};
+  const txt=`GSTIN: ${d.gstin||lastGstin}\nLegal name: ${d.legal_name||""}\nTrade name: ${d.trade_name||""}\nStatus: ${d.status||""}\nTaxpayer type: ${d.taxpayer_type||""}\nRegistration date: ${d.registration_date||""}\nAddress: ${d.address||""} ${d.pincode||""}`;
+  await navigator.clipboard.writeText(txt); showMsg("Summary copied to clipboard.",true);
+};
+$("jsonBtn").onclick=()=>{
+  if(!last) return;
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:"application/json"}));
+  a.download="gst-"+lastGstin+".json"; a.click();
+};
+(async()=>{
+  renderHistory();
+  try{
+    const r=await fetch("/api/health"); const h=await r.json();
+    const b=$("modeBanner");
+    if(h.demo_mode){b.className="banner demo";b.textContent="Demo mode: no usable API key in .env yet. You can test the UI (and sandbox GSTIN) — paste your gak_... key into .env and restart for live lookups."}
+    else{b.className="banner live";b.textContent="Live mode: key configured ("+h.key_preview+"). Successful lookups use 1 credit; failed/not-found calls are free."}
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

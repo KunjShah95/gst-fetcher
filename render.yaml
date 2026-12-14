@@ -1,0 +1,15 @@
+﻿# Render Blueprint - https://render.com/docs/blueprint-spec
+# After pushing to GitHub: Render Dashboard -> New -> Blueprint -> pick this repo.
+# Then set GSTINAPI_API_KEY (secret) in the service's Environment tab.
+services:
+  - type: web
+    name: gst-fetcher
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn main:app --app-dir app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GSTINAPI_API_KEY
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.13.5
