@@ -1,0 +1,1 @@
+﻿"""GST Fetcher application package."""

@@ -18,8 +18,16 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from pdf_report import build_pdf
-from validation import SANDBOX_GSTIN, normalize, validate
+try:
+    # Running as `app.main` from the repo root (e.g. Render's default start
+    # command: uvicorn app.main:app), where app/ is not on sys.path.
+    from app.pdf_report import build_pdf
+    from app.validation import SANDBOX_GSTIN, normalize, validate
+except ImportError:
+    # Running as top-level `main` with --app-dir app (render.yaml / run.bat),
+    # where app/ itself is on sys.path.
+    from pdf_report import build_pdf
+    from validation import SANDBOX_GSTIN, normalize, validate
 
 BASE = Path(__file__).resolve().parent.parent
 load_dotenv(BASE / ".env")
